@@ -5,11 +5,15 @@
 #include <condition_variable>
 #include <cstdlib>
 #include <iostream>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <system_error>
 #include <thread>
 #include <vector>
+
+#include "control_atomico_rw.hpp"
+#include "control_rw.hpp"
 
 enum class Politica { Lectores, Escritores, Fifo };
 enum class Tipo { Lectora, Escritora };
@@ -25,15 +29,6 @@ struct AnotacionTraza {
 // R6: identidad logica y turno de la solicitud actual de cada hebra.
 thread_local int id_hebra = -1;
 thread_local long turno_solicitud = -1;
-
-class ControlRW {
-public:
-    virtual ~ControlRW() = default;
-    virtual void entrar_lectura() = 0;
-    virtual void salir_lectura() = 0;
-    virtual void entrar_escritura() = 0;
-    virtual void salir_escritura() = 0;
-};
 
 // R3, R4 y R5: monitor con prioridad de lectores,
 // prioridad de escritores y orden FIFO.
@@ -387,25 +382,33 @@ int main(int argc, char* argv[]) {
         return error("2EK o (L+E)K no cabe en un long");
 
     // El argumento opcional "notraza" desactiva la captura y verificacion de R6.
-    const bool traza_habilitada = argc != 9;
+    // La traza (R6) es solo del monitor: el modo atomic no la usa.
+    const bool traza_habilitada = argc != 9 && modo == "cond";
     if (argc == 9 && std::string(argv[8]) != "notraza")
         return error("el ultimo parametro solo puede ser notraza");
-    if (modo == "atomic")
-        return error("aun no implementado");
-
     Politica politica = Politica::Lectores;
     if (pol == "escritores") politica = Politica::Escritores;
     else if (pol == "fifo") politica = Politica::Fifo;
 
-    MonitorRW monitor(politica, traza_habilitada);
+    // Modo cond: MonitorRW (Parte I). Modo atomic: ControlAtomicoRW (Parte II).
+    std::unique_ptr<MonitorRW> monitor;
+    std::unique_ptr<ControlAtomicoRW> atomico;
+    ControlRW* control = nullptr;
+    if (modo == "cond") {
+        monitor = std::make_unique<MonitorRW>(politica, traza_habilitada);
+        control = monitor.get();
+    } else {
+        atomico = std::make_unique<ControlAtomicoRW>(static_cast<int>(L + E));
+        control = atomico.get();
+    }
     std::vector<std::thread> hebras;
     bool fallo = false;
     int siguiente_id = 0;
     try {
         for (long i = 0; i < L; ++i)
-            hebras.emplace_back(lectora, &monitor, siguiente_id++);
+            hebras.emplace_back(lectora, control, siguiente_id++);
         for (long i = 0; i < E; ++i)
-            hebras.emplace_back(escritora, &monitor, siguiente_id++);
+            hebras.emplace_back(escritora, control, siguiente_id++);
     } catch (const std::system_error& e) {
         std::cerr << "Error al crear hebras: " << e.what() << "\n";
         fallo = true;
@@ -427,8 +430,14 @@ int main(int argc, char* argv[]) {
               << "max_lectoras_simultaneas=" << max_lectoras << "\n";
 
     bool politica_ok = true;
-    if (traza_habilitada) {
-        const auto traza = monitor.obtener_traza();
+    if (atomico) {
+        // R10: intentos de admision fallidos, sumados despues de los join().
+        const FallosAtomico f = atomico->obtener_fallos();
+        std::cout << "intentos_fallidos: ocupado=" << f.ocupado
+                  << " esperando=" << f.esperando
+                  << " cas=" << f.cas << "\n";
+    } else if (traza_habilitada) {
+        const auto traza = monitor->obtener_traza();
         const auto resultado = verificar_traza(traza, politica);
         politica_ok = resultado.politica_ok;
         std::cout << "politica_ok=" << (resultado.politica_ok ? "SI" : "NO")

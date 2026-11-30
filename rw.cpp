@@ -15,6 +15,12 @@
 #include "control_atomico_rw.hpp"
 #include "control_rw.hpp"
 
+#include <algorithm>
+#include <fstream>
+#include <iomanip>
+#include <time.h>
+
+
 enum class Politica { Lectores, Escritores, Fifo };
 enum class Tipo { Lectora, Escritora };
 enum class Accion { Pide, Entra, Sale };
@@ -310,39 +316,136 @@ long K, dur_lec, dur_esc;
 std::atomic<int> lectoras_dentro{0}, escritoras_dentro{0}, max_lectoras{0};
 std::atomic<long> inconsistencias{0}, violaciones{0};
 
+// E2: medicion de tiempos de espera por hebra.
+using Reloj = std::chrono::steady_clock;
+
+struct Esperas {
+    long double suma_us = 0;
+    double max_us = 0;
+
+    void agregar(double us) {
+        suma_us += us;
+        max_us = std::max(max_us, us);
+    }
+};
+
+std::vector<Esperas> esperas;
+
+// E2: calcular el tiempo de CPU en milisegundos.
+double cpu_ms(const timespec& inicio, const timespec& fin) {
+    return (fin.tv_sec - inicio.tv_sec) * 1000.0 +
+           (fin.tv_nsec - inicio.tv_nsec) / 1000000.0;
+}
+
+// E1: exportar la traza a un archivo CSV.
+bool exportar_traza(
+    const std::vector<AnotacionTraza>& traza,
+    const char* ruta
+) {
+    std::ofstream archivo(ruta);
+
+    archivo << "anotacion,hebra,tipo,accion,turno\n";
+
+    for (std::size_t i = 0; i < traza.size(); ++i) {
+        const auto& a = traza[i];
+
+        archivo << i << ',' << a.hebra << ','
+                << (a.tipo == Tipo::Lectora
+                    ? "Lectora" : "Escritora") << ','
+                << (a.accion == Accion::Pide ? "Pide" :
+                    a.accion == Accion::Entra ? "Entra" : "Sale")
+                << ',' << a.turno << '\n';
+    }
+
+    archivo.close();
+    return static_cast<bool>(archivo);
+}
+
 void lectora(ControlRW* c, int id) {
     id_hebra = id;
-    for (long i = 0; i < K; ++i) {
-        c->entrar_lectura();
-        const int dentro = ++lectoras_dentro;
-        if (escritoras_dentro.load() > 0) ++violaciones;
 
-        // R2/R7: solo instrumentacion diagnostica; no decide la admision.
+    // E2: tiempos locales de la hebra.
+    Esperas local;
+
+    for (long i = 0; i < K; ++i) {
+
+        // E2: medir el tiempo de admision.
+        const auto inicio = Reloj::now();
+        c->entrar_lectura();
+        const auto fin = Reloj::now();
+
+        const int dentro = ++lectoras_dentro;
+
+        if (escritoras_dentro.load() > 0)
+            ++violaciones;
+
+        // R2/R7: instrumentacion diagnostica.
         int maximo = max_lectoras.load();
+
         while (dentro > maximo &&
                !max_lectoras.compare_exchange_weak(maximo, dentro)) {}
 
-        if (reg.doble_version != 2 * reg.version) ++inconsistencias;
+        if (reg.doble_version != 2 * reg.version)
+            ++inconsistencias;
+
         if (dur_lec > 0)
-            std::this_thread::sleep_for(std::chrono::microseconds(dur_lec));
+            std::this_thread::sleep_for(
+                std::chrono::microseconds(dur_lec)
+            );
+
         --lectoras_dentro;
         c->salir_lectura();
+
+        // E2: guardar el tiempo de espera en microsegundos.
+        local.agregar(
+            std::chrono::duration<double, std::micro>(
+                fin - inicio
+            ).count()
+        );
     }
+
+    // E2: guardar las mediciones de esta hebra.
+    esperas[id] = local;
 }
 
 void escritora(ControlRW* c, int id) {
     id_hebra = id;
+
+    // E2: tiempos locales de la hebra.
+    Esperas local;
+
     for (long i = 0; i < K; ++i) {
+
+        // E2: medir el tiempo de admision.
+        const auto inicio = Reloj::now();
         c->entrar_escritura();
-        if (++escritoras_dentro != 1 || lectoras_dentro.load() > 0)
+        const auto fin = Reloj::now();
+
+        if (++escritoras_dentro != 1 ||
+            lectoras_dentro.load() > 0)
             ++violaciones;
+
         ++reg.version;
         reg.doble_version = 2 * reg.version;
+
         if (dur_esc > 0)
-            std::this_thread::sleep_for(std::chrono::microseconds(dur_esc));
+            std::this_thread::sleep_for(
+                std::chrono::microseconds(dur_esc)
+            );
+
         --escritoras_dentro;
         c->salir_escritura();
+
+        // E2: guardar el tiempo de espera en microsegundos.
+        local.agregar(
+            std::chrono::duration<double, std::micro>(
+                fin - inicio
+            ).count()
+        );
     }
+
+    // E2: guardar las mediciones de esta hebra.
+    esperas[id] = local;
 }
 
 // R1: conversion y validacion de argumentos numericos.
@@ -401,9 +504,24 @@ int main(int argc, char* argv[]) {
         atomico = std::make_unique<ControlAtomicoRW>(static_cast<int>(L + E));
         control = atomico.get();
     }
+    // E2: reservar espacio para las mediciones.
+    esperas.resize(static_cast<std::size_t>(L + E));
+
     std::vector<std::thread> hebras;
+    hebras.reserve(static_cast<std::size_t>(L + E));
+
     bool fallo = false;
     int siguiente_id = 0;
+
+    // E2: iniciar la medicion del tiempo de CPU.
+    timespec inicio_cpu{}, fin_cpu{};
+
+    if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &inicio_cpu) != 0)
+        return error("no se pudo medir el tiempo de CPU");
+
+    // E2: iniciar la medicion del tiempo de pared.
+    const auto inicio_pared = Reloj::now();
+
     try {
         for (long i = 0; i < L; ++i)
             hebras.emplace_back(lectora, control, siguiente_id++);
@@ -415,7 +533,34 @@ int main(int argc, char* argv[]) {
     }
 
     for (auto& h : hebras) h.join();
+
+    // E2: finalizar la medicion del tiempo de pared.
+    const auto fin_pared = Reloj::now();
+
+    // E2: finalizar la medicion del tiempo de CPU.
+    if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &fin_cpu) != 0)
+        return error("no se pudo medir el tiempo de CPU");
+
     if (fallo) return 1;
+
+    // E2: acumular los tiempos de lectoras y escritoras.
+    Esperas lec, esc;
+
+    for (long i = 0; i < L + E; ++i) {
+        Esperas& total = i < L ? lec : esc;
+
+        total.suma_us += esperas[i].suma_us;
+        total.max_us = std::max(
+            total.max_us, esperas[i].max_us
+        );
+    }
+
+    // E2: calcular el tiempo total de pared.
+    const double pared_ms =
+        std::chrono::duration<double, std::milli>(
+            fin_pared - inicio_pared
+        ).count();
+
 
     const bool invariantes_ok =
         reg.version == E * K && reg.doble_version == 2 * E * K &&
@@ -429,6 +574,22 @@ int main(int argc, char* argv[]) {
               << " violaciones=" << violaciones << "\n"
               << "max_lectoras_simultaneas=" << max_lectoras << "\n";
 
+
+    // E2: mostrar los resultados de las mediciones.
+    std::cout << std::fixed << std::setprecision(6)
+            << "pared_ms=" << pared_ms
+            << " cpu_ms=" << cpu_ms(inicio_cpu, fin_cpu)
+            << "\n"
+
+            << "espera_lec_prom_us=" << lec.suma_us / (L * K)
+            << " espera_lec_max_us=" << lec.max_us
+            << "\n"
+
+            << "espera_esc_prom_us=" << esc.suma_us / (E * K)
+            << " espera_esc_max_us=" << esc.max_us
+            << "\n"; 
+            
+            
     bool politica_ok = true;
     if (atomico) {
         // R10: intentos de admision fallidos, sumados despues de los join().
@@ -440,6 +601,13 @@ int main(int argc, char* argv[]) {
         const auto traza = monitor->obtener_traza();
         const auto resultado = verificar_traza(traza, politica);
         politica_ok = resultado.politica_ok;
+
+        // E1: exportar la traza si se indica una ruta.
+    if (const char* ruta = std::getenv("RW_TRAZA_ARCHIVO")) {
+        if (!exportar_traza(traza, ruta))
+            return error("no se pudo exportar la traza");
+    }
+
         std::cout << "politica_ok=" << (resultado.politica_ok ? "SI" : "NO")
                   << " evidencia=" << resultado.evidencia << "\n";
         if (!resultado.politica_ok)

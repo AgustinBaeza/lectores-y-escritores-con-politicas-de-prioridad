@@ -1,2 +1,17 @@
+# Ejecutables
 rw
 rw_tsan
+*.o
+
+# IDE
+.idea/
+.vscode/
+cmake-build-*/
+
+# Python
+__pycache__/
+*.pyc
+
+# Sistema
+.DS_Store
+Thumbs.db

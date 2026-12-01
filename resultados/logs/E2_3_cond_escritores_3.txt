@@ -1,10 +1,10 @@
-/mnt/c/Users/vicen/OneDrive/Desktop/lectores-y-escritores-con-politicas-de-prioridad/rw cond escritores 2 6 100 500 200 notraza
+/home/agustin/dev/PoliticasPrioridad/rw cond escritores 2 6 100 500 200 notraza
 modo=cond politica=escritores operaciones=800
 version_final=600 doble_version_final=1200
 inconsistencias=0 violaciones=0
 max_lectoras_simultaneas=2
-pared_ms=245.345558 cpu_ms=22.425335
-espera_lec_prom_us=1845.067150 espera_lec_max_us=152008.070000
-espera_esc_prom_us=760.646395 espera_esc_max_us=148735.184000
+pared_ms=250.663938 cpu_ms=22.920339
+espera_lec_prom_us=1900.921635 espera_lec_max_us=149677.653000
+espera_esc_prom_us=769.799045 espera_esc_max_us=144847.234000
 traza=DESACTIVADA
 correcto=SI

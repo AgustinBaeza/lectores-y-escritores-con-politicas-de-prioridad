@@ -1,9 +1,9 @@
 anotacion,hebra,tipo,accion,turno
-0,0,Lectora,Pide,-1
-1,0,Lectora,Entra,-1
-2,1,Escritora,Pide,-1
-3,0,Lectora,Sale,-1
-4,0,Lectora,Pide,-1
+0,1,Escritora,Pide,-1
+1,1,Escritora,Entra,-1
+2,0,Lectora,Pide,-1
+3,1,Escritora,Sale,-1
+4,1,Escritora,Pide,-1
 5,1,Escritora,Entra,-1
 6,1,Escritora,Sale,-1
 7,1,Escritora,Pide,-1
@@ -60,9 +60,9 @@ anotacion,hebra,tipo,accion,turno
 58,1,Escritora,Pide,-1
 59,1,Escritora,Entra,-1
 60,1,Escritora,Sale,-1
-61,1,Escritora,Pide,-1
-62,1,Escritora,Entra,-1
-63,1,Escritora,Sale,-1
+61,0,Lectora,Entra,-1
+62,0,Lectora,Sale,-1
+63,0,Lectora,Pide,-1
 64,0,Lectora,Entra,-1
 65,0,Lectora,Sale,-1
 66,0,Lectora,Pide,-1

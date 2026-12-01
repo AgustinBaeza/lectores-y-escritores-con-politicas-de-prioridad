@@ -1,10 +1,10 @@
-/mnt/c/Users/vicen/OneDrive/Desktop/lectores-y-escritores-con-politicas-de-prioridad/rw atomic escritores 8 8 10000 0 0 notraza
+/home/agustin/dev/PoliticasPrioridad/rw atomic escritores 8 8 10000 0 0 notraza
 modo=atomic politica=escritores operaciones=160000
 version_final=80000 doble_version_final=160000
 inconsistencias=0 violaciones=0
-max_lectoras_simultaneas=3
-pared_ms=10.853500 cpu_ms=129.514091
-espera_lec_prom_us=0.905153 espera_lec_max_us=7483.459000
-espera_esc_prom_us=0.663938 espera_esc_max_us=558.991000
-intentos_fallidos: ocupado=108097 esperando=39270 cas=9661
+max_lectoras_simultaneas=5
+pared_ms=31.089359 cpu_ms=339.344964
+espera_lec_prom_us=2.659217 espera_lec_max_us=17948.925000
+espera_esc_prom_us=1.494920 espera_esc_max_us=1709.893000
+intentos_fallidos: ocupado=442700 esperando=234340 cas=152197
 correcto=SI

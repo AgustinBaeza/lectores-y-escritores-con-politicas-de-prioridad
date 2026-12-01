@@ -1,10 +1,10 @@
-/mnt/c/Users/vicen/OneDrive/Desktop/lectores-y-escritores-con-politicas-de-prioridad/rw cond fifo 6 2 100 200 500
+/home/agustin/dev/PoliticasPrioridad/rw cond fifo 6 2 100 200 500
 modo=cond politica=fifo operaciones=800
 version_final=200 doble_version_final=400
 inconsistencias=0 violaciones=0
 max_lectoras_simultaneas=6
-pared_ms=224.480319 cpu_ms=127.972243
-espera_lec_prom_us=1913.047617 espera_lec_max_us=2456.882000
-espera_esc_prom_us=1523.030015 espera_esc_max_us=1964.145000
-politica_ok=SI evidencia=500
+pared_ms=262.121256 cpu_ms=143.091166
+espera_lec_prom_us=2296.018555 espera_lec_max_us=2650.050000
+espera_esc_prom_us=1908.393880 espera_esc_max_us=2297.497000
+politica_ok=SI evidencia=401
 correcto=SI

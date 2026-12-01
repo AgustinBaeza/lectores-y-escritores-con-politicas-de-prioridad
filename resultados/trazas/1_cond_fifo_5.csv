@@ -84,8 +84,8 @@ anotacion,hebra,tipo,accion,turno
 82,0,Lectora,Pide,28
 83,1,Escritora,Entra,27
 84,1,Escritora,Sale,27
-85,0,Lectora,Entra,28
-86,1,Escritora,Pide,29
+85,1,Escritora,Pide,29
+86,0,Lectora,Entra,28
 87,0,Lectora,Sale,28
 88,0,Lectora,Pide,30
 89,1,Escritora,Entra,29
